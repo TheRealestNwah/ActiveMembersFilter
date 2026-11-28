@@ -93,7 +93,8 @@ For most activities Discord puts the thing itself in `name`, but for streams and
 Spotify `name` is only the platform — a stream carries the game in `state` and the title in
 `details`, and Spotify carries the track in `details`. The panel shows the content, so a
 stream reads `Streaming HELLDIVERS 2` rather than `Streaming Twitch`, falling back to the
-platform when nothing better is set.
+platform when nothing better is set. YouTube Music is the exception: it shows the artist
+(`state`) rather than the track, falling back to the track when no artist is set.
 
 When someone plays with a linked console account, Discord tags the activity with a
 `platform` (`ps4`, `ps5`, `xbox`), and the panel shows a small icon for it. PC and mobile

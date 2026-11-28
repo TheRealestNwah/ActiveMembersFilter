@@ -118,3 +118,35 @@ test("observer puts a removed toolbar button back immediately, not on the next t
     assert.deepEqual(inserted, [plugin.button]);
     clearTimeout(plugin._observerTimer);
 });
+
+test("stores missing at start are looked up again later", () => {
+    const Stores = {};
+    global.window = { BdApi: { Webpack: { Stores } } };
+    const plugin = new ActiveMembersFilter();
+    plugin.log = () => {};
+
+    assert.equal(plugin.getStores().presence, null);
+    assert.equal(plugin.stores.resolved, false);
+
+    const listeners = [];
+    Stores.PresenceStore = { addChangeListener: (fn) => listeners.push(fn) };
+    for (const name of ["RelationshipStore", "UserStore", "GuildMemberStore", "GuildStore", "GuildRoleStore", "SelectedGuildStore"]) {
+        Stores[name] = {};
+    }
+    plugin._storeRetryAt = 0; // skip the back-off wait
+    assert.equal(plugin.subscribeToPresence(), true);
+    assert.equal(plugin.stores.presence, Stores.PresenceStore);
+    assert.equal(plugin.stores.resolved, true);
+    assert.equal(listeners.length, 1);
+});
+
+test("store retries back off instead of scanning every pass", () => {
+    let scans = 0;
+    global.window = { BdApi: { Webpack: { getModule: () => (scans++, null) } } };
+    const plugin = new ActiveMembersFilter();
+    plugin.log = () => {};
+    plugin.getStores();
+    const first = scans;
+    plugin.getStores();
+    assert.equal(scans, first);
+});

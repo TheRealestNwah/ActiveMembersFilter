@@ -77,6 +77,17 @@ const appsInCategory = (category) =>
 const defaultExcludedApps = () =>
     EXCLUDABLE_APPS.filter((group) => group.defaultExcluded).flatMap((group) => group.names);
 
+// this.stores key -> Discord store name.
+const STORE_NAMES = {
+    presence: "PresenceStore",
+    relationship: "RelationshipStore",
+    user: "UserStore",
+    guildMember: "GuildMemberStore",
+    guild: "GuildStore",
+    guildRole: "GuildRoleStore",
+    selectedGuild: "SelectedGuildStore",
+};
+
 module.exports = class ActiveMembersFilter {
     constructor() {
         this.NAME = "ActiveMembersFilter";
@@ -104,8 +115,11 @@ module.exports = class ActiveMembersFilter {
             guildMember: null,
             guild: null,
             selectedGuild: null,
+            guildRole: null,
             resolved: false,
         };
+        this._storeRetryAt = 0;
+        this._storeRetryDelay = 500;
 
         this.panel = null;
         this.panelSignature = null;
@@ -930,9 +944,16 @@ module.exports = class ActiveMembersFilter {
     // Reading activity from Discord's own PresenceStore instead of scraping
     // rendered text: works for rows that never painted, and does not depend
     // on the client's display language.
+    // Discord can still be loading some stores when the plugin starts (a cold
+    // start, or BetterDiscord loading plugins early). Only stores that were
+    // found are kept; missing ones are looked up again with a growing delay,
+    // so a store that turns up a moment later is picked up instead of being
+    // missing for the whole session, and one that never exists stops costing
+    // a module scan every pass.
     getStores() {
         if (this.stores.resolved) return this.stores;
-        this.stores.resolved = true;
+        const now = Date.now();
+        if (now < this._storeRetryAt) return this.stores;
 
         const W = window.BdApi?.Webpack;
         if (!W) return this.stores;
@@ -957,14 +978,21 @@ module.exports = class ActiveMembersFilter {
             return null;
         };
 
-        this.stores.presence = pick("PresenceStore");
-        this.stores.relationship = pick("RelationshipStore");
-        this.stores.user = pick("UserStore");
-        this.stores.guildMember = pick("GuildMemberStore");
-        this.stores.guild = pick("GuildStore");
-        this.stores.guildRole = pick("GuildRoleStore");
-        this.stores.selectedGuild = pick("SelectedGuildStore");
-        this.log("stores resolved", this.storeReport());
+        let missing = 0;
+        for (const [key, name] of Object.entries(STORE_NAMES)) {
+            if (!this.stores[key]) this.stores[key] = pick(name);
+            if (!this.stores[key]) missing++;
+        }
+        if (missing) {
+            this._storeRetryAt = now + this._storeRetryDelay;
+            this._storeRetryDelay = Math.min(this._storeRetryDelay * 2, 30000);
+            this.log(`stores: ${missing} missing, retrying`, this.storeReport());
+        } else {
+            this.stores.resolved = true;
+            this.log("stores resolved", this.storeReport());
+        }
+        // A store that just appeared may change what the panel shows.
+        this.collectionDirty = true;
         return this.stores;
     }
 
@@ -1359,6 +1387,8 @@ module.exports = class ActiveMembersFilter {
     tick() {
         try {
             this.lastError = null;
+            // No-op once subscribed; otherwise retries until PresenceStore exists.
+            this.subscribeToPresence();
 
             // Switching channels re-renders the header toolbar and takes our
             // button with it. Put the same node back, as Custom Presence does,

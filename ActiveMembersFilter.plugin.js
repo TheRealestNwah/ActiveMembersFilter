@@ -5,7 +5,7 @@
  * @source https://github.com/TheRealestNwah/ActiveMembersFilter
  * @website https://github.com/TheRealestNwah/ActiveMembersFilter
  * @description Adds a toggle to the channel header that replaces the member list with just the people currently playing a game, listening to Spotify, streaming or watching something.
- * @version 1.6.0
+ * @version 1.7.0
  */
 
 /*
@@ -105,6 +105,7 @@ const STORE_NAMES = {
     guild: "GuildStore",
     guildRole: "GuildRoleStore",
     selectedGuild: "SelectedGuildStore",
+    application: "ApplicationStore",
 };
 
 module.exports = class ActiveMembersFilter {
@@ -868,6 +869,10 @@ module.exports = class ActiveMembersFilter {
                 width: 12px;
                 height: 12px;
             }
+            .amf-app-icon {
+                border-radius: 3px;
+                object-fit: cover;
+            }
             /* The text, not the row, carries the ellipsis, so the platform
                icon is never the thing that gets clipped away. */
             .amf-activity span {
@@ -1049,6 +1054,21 @@ module.exports = class ActiveMembersFilter {
         };
     }
 
+    // An app icon image that swaps itself for the generic type icon if the
+    // image fails to load.
+    buildAppIcon(url, type) {
+        const img = document.createElement("img");
+        img.className = "amf-activity-icon amf-app-icon";
+        img.src = url;
+        img.alt = "";
+        img.addEventListener("error", () => {
+            const fallback = this.buildActivityTypeIcon(type);
+            if (fallback && img.parentNode) img.replaceWith(fallback);
+            else img.remove();
+        });
+        return img;
+    }
+
     buildActivityTypeIcon(type) {
         const icon = this.activityTypeIcons()[type];
         return icon ? this.buildSvgIcon(icon, "amf-activity-icon") : null;
@@ -1192,6 +1212,7 @@ module.exports = class ActiveMembersFilter {
             GuildStore: !!this.stores.guild,
             GuildRoleStore: !!this.stores.guildRole,
             SelectedGuildStore: !!this.stores.selectedGuild,
+            ApplicationStore: !!this.stores.application,
         };
     }
 
@@ -1232,6 +1253,7 @@ module.exports = class ActiveMembersFilter {
             name: a.name || "",
             subject: this.activitySubject(a),
             platform: this.platformFor(a),
+            appIcon: this.appIconUrlFor(a),
             label: `${verb} ${this.activitySubject(a)}`.trim(),
         };
     }
@@ -1248,6 +1270,33 @@ module.exports = class ActiveMembersFilter {
         return [...this.settings.excludedApps, ...this.settings.customExcludedApps]
             .map(normalizeAppName)
             .includes(name);
+    }
+
+    // The icon of the app behind the activity (YouTube, a game with rich
+    // presence, ...), which is what Discord's own member list shows. Discord
+    // only knows the icon once it has loaded that app's record into
+    // ApplicationStore; until then, or for apps without an icon such as a
+    // detected game or Spotify, this returns null and the row falls back to
+    // the generic activity-type icon.
+    appIconUrlFor(a) {
+        const appId = a?.application_id ?? a?.applicationId;
+        if (!appId) return null;
+        const { application } = this.getStores();
+        if (!application || typeof application.getApplication !== "function") return null;
+        try {
+            const app = application.getApplication(String(appId));
+            if (!app) return null;
+            if (typeof app.getIconURL === "function") {
+                const url = app.getIconURL(32);
+                if (url) return url;
+            }
+            if (app.icon) {
+                return `${DISCORD_CDN}/app-icons/${encodeURIComponent(String(app.id || appId))}/${encodeURIComponent(app.icon)}.png?size=32`;
+            }
+        } catch (e) {
+            /* fall back to the generic icon */
+        }
+        return null;
     }
 
     // Console activities carry the platform when the account is linked, which
@@ -1948,6 +1997,7 @@ module.exports = class ActiveMembersFilter {
                         m.avatar,
                         m.status,
                         m.activity.platform || "",
+                        m.activity.appIcon || "",
                         m.activity.label,
                         m.tag ? [m.tag.tag, m.tag.badgeUrl] : null,
                         m.nameplate ? m.nameplate.imageUrl : null,
@@ -2152,10 +2202,11 @@ module.exports = class ActiveMembersFilter {
 
                 const activity = document.createElement("div");
                 activity.className = "amf-activity";
-                // A console icon says more than the generic controller, so it
-                // takes the icon's place when there is one.
+                // Most specific first: a console logo, then the app's own icon,
+                // then the generic icon for the activity type.
                 const activityIcon =
                     (member.activity.platform && this.buildPlatformIcon(member.activity.platform)) ||
+                    (member.activity.appIcon && this.buildAppIcon(member.activity.appIcon, member.activity.type)) ||
                     this.buildActivityTypeIcon(member.activity.type);
                 if (activityIcon) activity.appendChild(activityIcon);
                 const activityText = document.createElement("span");
@@ -2518,6 +2569,7 @@ module.exports = class ActiveMembersFilter {
                 push(
                     `      ${m.name}: ${m.activity.label}` +
                         `  [status=${m.status} platform=${m.activity.platform || "none"}` +
+                        ` appIcon=${m.activity.appIcon ? "yes" : "none"}` +
                         ` tag=${m.tag ? m.tag.tag : "none"} nameplate=${m.nameplate ? "yes" : "none"}]`
                 )
             );

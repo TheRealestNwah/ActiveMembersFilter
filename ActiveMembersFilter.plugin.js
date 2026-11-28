@@ -5,7 +5,7 @@
  * @source https://github.com/TheRealestNwah/ActiveMembersFilter
  * @website https://github.com/TheRealestNwah/ActiveMembersFilter
  * @description Adds a toggle to the channel header that replaces the member list with just the people currently playing a game, listening to Spotify, streaming or watching something.
- * @version 1.4.3
+ * @version 1.4.4
  */
 
 /*
@@ -444,6 +444,14 @@ module.exports = class ActiveMembersFilter {
     // as Discord paints the channel header after a cold start or Ctrl+R. The
     // timer stays as a fallback for changes that don't touch the DOM.
     observer(mutation) {
+        // When a channel switch re-renders the header, put the button back
+        // right here, in the same frame. MutationObserver callbacks run before
+        // the browser paints, so the toolbar is never drawn without it; waiting
+        // for the throttled tick let a frame or two through and the icon blinked.
+        // Only a detached button gets here, so the toolbar lookup is rare.
+        if (this.button && !this.button.isConnected && this.buttonHome === "toolbar") {
+            this.placeButton();
+        }
         if (this._observerTimer) return;
         // Our own button and panel changing would otherwise wake us up again.
         const target = mutation?.target;

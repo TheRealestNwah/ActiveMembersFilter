@@ -106,3 +106,15 @@ test("the active highlight comes back once the member list is found again", () =
     plugin.updateButtonLabel();
     assert.equal(plugin.button.classList.has("amf-active"), true);
 });
+
+test("observer puts a removed toolbar button back immediately, not on the next tick", () => {
+    const plugin = new ActiveMembersFilter();
+    plugin.tick = () => {};
+    plugin.button = { ...fakeButton(), isConnected: false };
+    plugin.buttonHome = "toolbar";
+    const inserted = [];
+    plugin.findToolbar = () => ({ firstChild: null, insertBefore: (el) => inserted.push(el) });
+    plugin.observer({ target: null });
+    assert.deepEqual(inserted, [plugin.button]);
+    clearTimeout(plugin._observerTimer);
+});

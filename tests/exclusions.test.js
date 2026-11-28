@@ -130,7 +130,7 @@ test("stores missing at start are looked up again later", () => {
 
     const listeners = [];
     Stores.PresenceStore = { addChangeListener: (fn) => listeners.push(fn) };
-    for (const name of ["RelationshipStore", "UserStore", "GuildMemberStore", "GuildStore", "GuildRoleStore", "SelectedGuildStore"]) {
+    for (const name of ["RelationshipStore", "UserStore", "GuildMemberStore", "GuildStore", "GuildRoleStore", "SelectedGuildStore", "ApplicationStore"]) {
         Stores[name] = {};
     }
     plugin._storeRetryAt = 0; // skip the back-off wait

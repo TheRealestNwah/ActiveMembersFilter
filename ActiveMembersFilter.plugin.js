@@ -5,7 +5,7 @@
  * @source https://github.com/TheRealestNwah/ActiveMembersFilter
  * @website https://github.com/TheRealestNwah/ActiveMembersFilter
  * @description Adds a toggle to the channel header that replaces the member list with just the people currently playing a game, listening to Spotify, streaming or watching something.
- * @version 1.5.0
+ * @version 1.5.1
  */
 
 /*
@@ -1497,9 +1497,11 @@ module.exports = class ActiveMembersFilter {
     // costs one rect read.
     isAppCovered() {
         if (this.isLayerOpen()) return true;
+        // The toolbar first: it never collapses on its own, whereas a member
+        // list could, and a false "covered" would freeze the UI.
         const held = [
-            this.sidebar,
             this.buttonHome === "toolbar" ? this.button?.parentElement : null,
+            this.sidebar,
         ].find((el) => el?.isConnected);
         if (!held) return false;
         const r = held.getBoundingClientRect();

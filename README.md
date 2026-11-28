@@ -170,6 +170,13 @@ strategy on every pass, which meant a `querySelectorAll("div")` sweep plus a
 layout for information nothing was reading. Gathering diagnostics and doing the work are
 different jobs; the full sweep now happens only when the debug panel asks for it.
 
+**A timer alone makes startup feel slow.** The plugin used to notice the channel header
+and member list only on its 1-second timer, and moving the button from the floating
+fallback into the toolbar was throttled to every 2 seconds, so after a Ctrl+R the button
+could take a few seconds to land. It now also listens to BetterDiscord's `observer()` hook
+(every DOM change, coalesced to at most one pass per 100 ms) and re-checks for the toolbar
+every 250 ms, so it shows up as soon as Discord paints the header.
+
 ## Known issues
 
 - **Bounded by what Discord has loaded.** Discord fetches guild member lists lazily, so

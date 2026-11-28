@@ -96,9 +96,21 @@ stream reads `Streaming HELLDIVERS 2` rather than `Streaming Twitch`, falling ba
 platform when nothing better is set. YouTube Music is the exception: it shows the artist
 (`state`) rather than the track, falling back to the track when no artist is set.
 
+Each activity line starts with a small icon for its type (controller, music note, camera,
+screen, trophy), as in Discord's own list.
+
+Rows also carry the member's **server tag** and **nameplate**, read from the user record
+Discord already has loaded: the tag from `primaryGuild` (shown only when the member has
+switched it on), the nameplate from `collectibles.nameplate`. The nameplate is drawn the
+way Discord draws it in the member list, a tint in the nameplate's palette colour with
+the artwork faded in behind the name. Only the still image is used, so animated
+nameplates don't play. Neither field is a documented API: if Discord renames them the
+row simply goes back to plain, and the debug panel lists `tag=` and `nameplate=` for
+each member so that is easy to spot.
+
 When someone plays with a linked console account, Discord tags the activity with a
 `platform` (`ps4`, `ps5`, `xbox`), and the panel shows a small icon for it. PC and mobile
-show none, since an icon on nearly every row is noise. The marks are the official
+show the plain activity icon instead. The marks are the official
 PlayStation and Xbox logos, inlined as SVG path data because a BetterDiscord plugin has to
 be a single file.
 

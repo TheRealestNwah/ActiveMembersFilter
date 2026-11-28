@@ -5,7 +5,7 @@
  * @source https://github.com/TheRealestNwah/ActiveMembersFilter
  * @website https://github.com/TheRealestNwah/ActiveMembersFilter
  * @description Adds a toggle to the channel header that replaces the member list with just the people currently playing a game, listening to Spotify, streaming or watching something.
- * @version 1.5.1
+ * @version 1.6.0
  */
 
 /*
@@ -76,6 +76,25 @@ const appsInCategory = (category) =>
     EXCLUDABLE_APPS.find((group) => group.category === category)?.names || [];
 const defaultExcludedApps = () =>
     EXCLUDABLE_APPS.filter((group) => group.defaultExcluded).flatMap((group) => group.names);
+
+const DISCORD_CDN = "https://cdn.discordapp.com";
+
+// Nameplate palette names -> the colours Discord tints the row with, copied
+// from Discord's own client so the panel's rows match its member list.
+const NAMEPLATE_PALETTES = {
+    crimson: { dark: "#900007", light: "#E7040F" },
+    berry: { dark: "#893A99", light: "#B11FCF" },
+    sky: { dark: "#0080B7", light: "#56CCFF" },
+    teal: { dark: "#086460", light: "#7DEED7" },
+    forest: { dark: "#2D5401", light: "#6AA624" },
+    bubble_gum: { dark: "#DC3E97", light: "#F957B3" },
+    violet: { dark: "#730BC8", light: "#972FED" },
+    cobalt: { dark: "#0131C2", light: "#4278FF" },
+    clover: { dark: "#047B20", light: "#63CD5A" },
+    lemon: { dark: "#F6CD12", light: "#FED400" },
+    white: { dark: "#FFFFFF", light: "#FFFFFF" },
+    black: { dark: "#000000", light: "#000000" },
+};
 
 // this.stores key -> Discord store name.
 const STORE_NAMES = {
@@ -615,17 +634,59 @@ module.exports = class ActiveMembersFilter {
                 font-weight: 600;
                 color: var(--channels-default, #949ba4);
             }
+            /* Sized to match Discord's own member rows: 42px tall with a
+               1px gap, 16px names and 12px activity lines. */
             .amf-member {
+                position: relative;
                 display: flex;
                 align-items: center;
                 gap: 12px;
-                margin: 0 8px;
-                padding: 5px 8px;
+                box-sizing: border-box;
+                min-height: 42px;
+                margin: 0 8px 2px;
+                padding: 4px 8px;
                 border-radius: 4px;
                 cursor: pointer;
+                overflow: hidden;
             }
             .amf-member:hover {
                 background: var(--interactive-background-hover, var(--background-modifier-hover, #35373c));
+            }
+            /* Row content sits above the nameplate art. */
+            .amf-member > :not(.amf-nameplate) {
+                position: relative;
+                z-index: 1;
+            }
+            /* Nameplate: the colour wash and artwork behind the row, drawn the
+               way Discord's member list draws it. The art is dimmed behind
+               the name so the text stays readable. */
+            .amf-nameplate {
+                position: absolute;
+                inset: 0;
+                z-index: 0;
+                pointer-events: none;
+                background: linear-gradient(90deg,
+                    transparent 0%,
+                    color-mix(in srgb, var(--amf-np-color) 8%, transparent) 20%,
+                    color-mix(in srgb, var(--amf-np-color) 8%, transparent) 50%,
+                    color-mix(in srgb, var(--amf-np-color) 20%, transparent) 100%);
+            }
+            .amf-member:hover .amf-nameplate {
+                background: linear-gradient(90deg,
+                    transparent 0%,
+                    color-mix(in srgb, var(--amf-np-color) 8%, transparent) 20%,
+                    color-mix(in srgb, var(--amf-np-color) 8%, transparent) 50%,
+                    color-mix(in srgb, var(--amf-np-color) 30%, transparent) 100%);
+            }
+            .amf-nameplate img {
+                position: absolute;
+                inset: 0;
+                width: 100%;
+                height: 100%;
+                object-fit: cover;
+                object-position: right center;
+                -webkit-mask-image: linear-gradient(to right, rgba(0, 0, 0, 0.3) 45%, #000 75%);
+                mask-image: linear-gradient(to right, rgba(0, 0, 0, 0.3) 45%, #000 75%);
             }
             .amf-member:active {
                 background: var(--interactive-background-selected, var(--background-modifier-selected, #3f4147));
@@ -754,23 +815,58 @@ module.exports = class ActiveMembersFilter {
                 min-width: 0;
             }
             .amf-member-text {
+                flex: 1 1 auto;
+                min-width: 0;
+            }
+            .amf-name-line {
+                display: flex;
+                align-items: center;
+                gap: 4px;
                 min-width: 0;
             }
             .amf-name {
-                font-size: 14px;
+                min-width: 0;
+                font-size: 16px;
+                line-height: 20px;
                 font-weight: 500;
                 color: var(--text-default, var(--text-normal, #dbdee1));
                 white-space: nowrap;
                 overflow: hidden;
                 text-overflow: ellipsis;
             }
+            /* Server tag chip, like Discord's next to the name. */
+            .amf-tag {
+                flex: 0 0 auto;
+                display: inline-flex;
+                align-items: center;
+                gap: 3px;
+                height: 16px;
+                padding: 0 4px;
+                border-radius: 4px;
+                font-size: 12px;
+                line-height: 16px;
+                font-weight: 600;
+                color: var(--text-default, var(--text-normal, #dbdee1));
+                background: var(--background-mod-normal, var(--background-modifier-accent, rgba(78, 80, 88, 0.48)));
+            }
+            .amf-tag img {
+                width: 12px;
+                height: 12px;
+            }
             .amf-activity {
                 display: flex;
                 align-items: center;
-                gap: 5px;
+                gap: 4px;
                 min-width: 0;
                 font-size: 12px;
+                line-height: 16px;
+                font-weight: 500;
                 color: var(--text-muted, #949ba4);
+            }
+            .amf-activity-icon {
+                flex: 0 0 auto;
+                width: 12px;
+                height: 12px;
             }
             /* The text, not the row, carries the ellipsis, so the platform
                icon is never the thing that gets clipped away. */
@@ -917,15 +1013,59 @@ module.exports = class ActiveMembersFilter {
         };
     }
 
+    // Small glyphs for each activity type, shown before the activity line
+    // the way Discord's own member list does. Drawn for this plugin; even-odd
+    // filling cuts the holes in the outlines.
+    activityTypeIcons() {
+        return {
+            0: {
+                // game controller
+                viewBox: "0 0 24 24",
+                path: "M7 6h10a5 5 0 0 1 4.9 6l-.8 4.2a2.6 2.6 0 0 1-4.5 1.2L14.5 15h-5l-2.1 2.4a2.6 2.6 0 0 1-4.5-1.2L2.1 12A5 5 0 0 1 7 6zM7 9v1.5H5.5V12H7v1.5h1.5V12H10v-1.5H8.5V9zM16.5 9.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM14.5 11.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2z",
+                fillRule: "evenodd",
+            },
+            1: {
+                // video camera
+                viewBox: "0 0 24 24",
+                path: "M3 6h12a1 1 0 0 1 1 1v3l5-3v10l-5-3v3a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1z",
+            },
+            2: {
+                // music note
+                viewBox: "0 0 24 24",
+                path: "M9 3h10v4h-8v10a4 4 0 1 1-2-3.46z",
+            },
+            3: {
+                // screen
+                viewBox: "0 0 24 24",
+                path: "M3 4h18a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM4 6v9h16V6zM8 19h8v2H8z",
+                fillRule: "evenodd",
+            },
+            5: {
+                // trophy
+                viewBox: "0 0 24 24",
+                path: "M7 3h10v2h4v3a4 4 0 0 1-4 4h-.3A5 5 0 0 1 13 15.9V18h3v3H8v-3h3v-2.1A5 5 0 0 1 7.3 12H7a4 4 0 0 1-4-4V5h4zM5 7v1a2 2 0 0 0 2 2V7zM17 7v3a2 2 0 0 0 2-2V7z",
+                fillRule: "evenodd",
+            },
+        };
+    }
+
+    buildActivityTypeIcon(type) {
+        const icon = this.activityTypeIcons()[type];
+        return icon ? this.buildSvgIcon(icon, "amf-activity-icon") : null;
+    }
+
     buildPlatformIcon(platform) {
         const icon = this.platformIcons()[platform];
         if (!icon) return null;
+        return this.buildSvgIcon(icon, `amf-platform amf-platform-${platform}`);
+    }
 
+    buildSvgIcon(icon, className) {
         const NS = "http://www.w3.org/2000/svg";
         const svg = document.createElementNS(NS, "svg");
         svg.setAttribute("viewBox", icon.viewBox);
         svg.setAttribute("aria-hidden", "true");
-        svg.setAttribute("class", `amf-platform amf-platform-${platform}`);
+        svg.setAttribute("class", className);
 
         const path = document.createElementNS(NS, "path");
         path.setAttribute("d", icon.path);
@@ -1321,6 +1461,58 @@ module.exports = class ActiveMembersFilter {
         }
     }
 
+    // The server tag a user has chosen to wear next to their name. Discord
+    // keeps it on the user record as primaryGuild; it only shows when the
+    // user has switched it on (identityEnabled).
+    serverTagFor(user) {
+        try {
+            const pg = user?.primaryGuild ?? user?.primary_guild;
+            if (!pg) return null;
+            const enabled = pg.identityEnabled ?? pg.identity_enabled;
+            const tag = typeof pg.tag === "string" ? pg.tag.trim() : "";
+            if (!enabled || !tag) return null;
+            const guildId = pg.identityGuildId ?? pg.identity_guild_id;
+            const badge = pg.badge;
+            const badgeUrl =
+                guildId && badge
+                    ? `${DISCORD_CDN}/clan-badges/${encodeURIComponent(guildId)}/${encodeURIComponent(badge)}.png?size=16`
+                    : null;
+            return { tag, badgeUrl };
+        } catch (e) {
+            return null;
+        }
+    }
+
+    // The nameplate a user has equipped, from user.collectibles. Only the
+    // still image is used; the animated version would play in every row.
+    nameplateFor(user) {
+        try {
+            const np = user?.collectibles?.nameplate;
+            if (!np || typeof np !== "object") return null;
+            const skuId = np.skuId ?? np.sku_id;
+            let imageUrl = null;
+            if (skuId != null && skuId !== "") {
+                imageUrl = `${DISCORD_CDN}/media/v1/collectibles-shop/${encodeURIComponent(String(skuId))}/static`;
+            } else if (typeof np.asset === "string" && np.asset) {
+                // Older records only carry the asset path, e.g. "nameplates/x/".
+                imageUrl = `${DISCORD_CDN}/assets/collectibles/${np.asset.split("/").map(encodeURIComponent).join("/")}static.png`;
+            }
+            if (!imageUrl) return null;
+            const palette = NAMEPLATE_PALETTES[String(np.palette || "").toLowerCase()] || null;
+            return { imageUrl, colors: palette };
+        } catch (e) {
+            return null;
+        }
+    }
+
+    isLightTheme() {
+        try {
+            return document.documentElement.classList.contains("theme-light");
+        } catch (e) {
+            return false;
+        }
+    }
+
     avatarUrlFor(guildId, userId, user) {
         try {
             if (user?.getAvatarURL) {
@@ -1382,6 +1574,8 @@ module.exports = class ActiveMembersFilter {
                 activity,
                 status: this.statusForUser(id, activity),
                 avatar: this.avatarUrlFor(guildId, id, user),
+                tag: this.serverTagFor(user),
+                nameplate: this.nameplateFor(user),
             };
 
             if (!byGroup.has(group.key)) {
@@ -1747,7 +1941,17 @@ module.exports = class ActiveMembersFilter {
                 g.members.map(
                     // Everything the row draws, so a nickname, name colour or
                     // avatar change re-renders too, not just activity changes.
-                    (m) => [m.id, m.name, m.color, m.avatar, m.status, m.activity.platform || "", m.activity.label]
+                    (m) => [
+                        m.id,
+                        m.name,
+                        m.color,
+                        m.avatar,
+                        m.status,
+                        m.activity.platform || "",
+                        m.activity.label,
+                        m.tag ? [m.tag.tag, m.tag.badgeUrl] : null,
+                        m.nameplate ? m.nameplate.imageUrl : null,
+                    ]
                 ),
             ]),
         ]);
@@ -1903,6 +2107,25 @@ module.exports = class ActiveMembersFilter {
                     }
                 });
 
+                if (member.nameplate) {
+                    const plate = document.createElement("div");
+                    plate.className = "amf-nameplate";
+                    const colors = member.nameplate.colors;
+                    if (colors) {
+                        plate.style.setProperty("--amf-np-color", this.isLightTheme() ? colors.light : colors.dark);
+                    } else {
+                        plate.style.background = "none";
+                    }
+                    const art = document.createElement("img");
+                    art.src = member.nameplate.imageUrl;
+                    art.alt = "";
+                    art.loading = "lazy";
+                    // A missing image leaves just the colour wash.
+                    art.addEventListener("error", () => art.remove());
+                    plate.appendChild(art);
+                    row.appendChild(plate);
+                }
+
                 const avatarWrap = document.createElement("div");
                 avatarWrap.className = "amf-avatar-wrap";
                 const img = document.createElement("img");
@@ -1929,15 +2152,36 @@ module.exports = class ActiveMembersFilter {
 
                 const activity = document.createElement("div");
                 activity.className = "amf-activity";
-                const platformIcon = member.activity.platform
-                    ? this.buildPlatformIcon(member.activity.platform)
-                    : null;
-                if (platformIcon) activity.appendChild(platformIcon);
+                // A console icon says more than the generic controller, so it
+                // takes the icon's place when there is one.
+                const activityIcon =
+                    (member.activity.platform && this.buildPlatformIcon(member.activity.platform)) ||
+                    this.buildActivityTypeIcon(member.activity.type);
+                if (activityIcon) activity.appendChild(activityIcon);
                 const activityText = document.createElement("span");
                 activityText.textContent = member.activity.label;
                 activity.appendChild(activityText);
 
-                text.appendChild(name);
+                const nameLine = document.createElement("div");
+                nameLine.className = "amf-name-line";
+                nameLine.appendChild(name);
+                if (member.tag) {
+                    const chip = document.createElement("span");
+                    chip.className = "amf-tag";
+                    if (member.tag.badgeUrl) {
+                        const badge = document.createElement("img");
+                        badge.src = member.tag.badgeUrl;
+                        badge.alt = "";
+                        badge.addEventListener("error", () => badge.remove());
+                        chip.appendChild(badge);
+                    }
+                    const tagText = document.createElement("span");
+                    tagText.textContent = member.tag.tag;
+                    chip.appendChild(tagText);
+                    nameLine.appendChild(chip);
+                }
+
+                text.appendChild(nameLine);
                 text.appendChild(activity);
                 row.appendChild(text);
                 panel.appendChild(row);
@@ -2273,7 +2517,8 @@ module.exports = class ActiveMembersFilter {
             g.members.forEach((m) =>
                 push(
                     `      ${m.name}: ${m.activity.label}` +
-                        `  [status=${m.status} platform=${m.activity.platform || "none"}]`
+                        `  [status=${m.status} platform=${m.activity.platform || "none"}` +
+                        ` tag=${m.tag ? m.tag.tag : "none"} nameplate=${m.nameplate ? "yes" : "none"}]`
                 )
             );
         });

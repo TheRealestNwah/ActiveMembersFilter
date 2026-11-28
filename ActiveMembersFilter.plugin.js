@@ -5,7 +5,7 @@
  * @source https://github.com/TheRealestNwah/ActiveMembersFilter
  * @website https://github.com/TheRealestNwah/ActiveMembersFilter
  * @description Adds a toggle to the channel header that replaces the member list with just the people currently playing a game, listening to Spotify, streaming or watching something.
- * @version 1.4.1
+ * @version 1.4.2
  */
 
 /*
@@ -117,6 +117,12 @@ module.exports = class ActiveMembersFilter {
 
         this.buttonHome = null; // "toolbar" | "floating"
         this._lastRehomeCheck = 0;
+        // observer() can fire hundreds of times a second while Discord builds
+        // the UI, so those calls are coalesced into at most one tick per
+        // observerThrottleMs instead of each running a full pass.
+        this.observerThrottleMs = 100;
+        this._observerTimer = null;
+        this._lastObserverTick = 0;
         this._sidebarMissingSince = null;
         // How long the member list may be absent before that counts as a real
         // absence rather than Discord still building the view.
@@ -431,8 +437,27 @@ module.exports = class ActiveMembersFilter {
         this.log("started");
     }
 
+    // BetterDiscord calls this for every DOM mutation. Reacting here, rather
+    // than only on the 1-second timer, is what makes the button appear as soon
+    // as Discord paints the channel header after a cold start or Ctrl+R. The
+    // timer stays as a fallback for changes that don't touch the DOM.
+    observer(mutation) {
+        if (this._observerTimer) return;
+        // Our own button and panel changing would otherwise wake us up again.
+        const target = mutation?.target;
+        if (target?.closest?.(".amf-toggle-btn, .amf-panel, .amf-debug-panel")) return;
+        const wait = Math.max(0, this._lastObserverTick + this.observerThrottleMs - Date.now());
+        this._observerTimer = setTimeout(() => {
+            this._observerTimer = null;
+            this._lastObserverTick = Date.now();
+            this.tick();
+        }, wait);
+    }
+
     stop() {
         clearInterval(this._mainLoop);
+        clearTimeout(this._observerTimer);
+        this._observerTimer = null;
         this.unsubscribeFromPresence();
         this.active = false;
         this.removePanel();
@@ -1870,7 +1895,7 @@ module.exports = class ActiveMembersFilter {
         // findToolbar measures elements, so don't run it on every tick just
         // because a server genuinely has no toolbar to find.
         const now = Date.now();
-        if (now - this._lastRehomeCheck < 2000) return;
+        if (now - this._lastRehomeCheck < 250) return;
         this._lastRehomeCheck = now;
 
         const toolbar = this.findToolbar();

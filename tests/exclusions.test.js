@@ -44,3 +44,21 @@ test("version 1.2 combined choice migrates without enabling exclusions", () => {
     assert.equal(plugin.isHiddenKnownApp({ type: 0, name: "Chrome" }), false);
     assert.equal("hideKnownApps" in plugin.settings, false);
 });
+
+test("observer coalesces a burst of DOM mutations into one tick", async () => {
+    const plugin = new ActiveMembersFilter();
+    let ticks = 0;
+    plugin.tick = () => ticks++;
+    for (let i = 0; i < 50; i++) plugin.observer({ target: null });
+    await new Promise((r) => setTimeout(r, plugin.observerThrottleMs + 50));
+    assert.equal(ticks, 1);
+});
+
+test("observer ignores mutations inside the plugin's own elements", async () => {
+    const plugin = new ActiveMembersFilter();
+    let ticks = 0;
+    plugin.tick = () => ticks++;
+    plugin.observer({ target: { closest: () => ({}) } });
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(ticks, 0);
+});

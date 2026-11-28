@@ -62,3 +62,47 @@ test("observer ignores mutations inside the plugin's own elements", async () => 
     await new Promise((r) => setTimeout(r, 20));
     assert.equal(ticks, 0);
 });
+
+const fakeButton = () => {
+    const classes = new Set();
+    return {
+        style: {},
+        offsetWidth: 0,
+        classList: {
+            add: (c) => classes.add(c),
+            remove: (c) => classes.delete(c),
+            toggle: (c, on) => (on ? classes.add(c) : classes.delete(c)),
+            has: (c) => classes.has(c),
+        },
+    };
+};
+
+test("a button Discord removed from the toolbar waits for the next toolbar instead of floating", () => {
+    const plugin = new ActiveMembersFilter();
+    const floated = [];
+    global.document = { body: { appendChild: (el) => floated.push(el) } };
+    plugin.button = fakeButton();
+    plugin.buttonHome = "toolbar";
+    plugin.findToolbar = () => null;
+
+    assert.equal(plugin.placeButton(), false);
+    assert.equal(floated.length, 0);
+
+    const inserted = [];
+    plugin.findToolbar = () => ({ firstChild: null, insertBefore: (el) => inserted.push(el) });
+    assert.equal(plugin.placeButton(), true);
+    assert.deepEqual(inserted, [plugin.button]);
+    assert.equal(plugin.buttonHome, "toolbar");
+});
+
+test("the active highlight comes back once the member list is found again", () => {
+    const plugin = new ActiveMembersFilter();
+    plugin.button = fakeButton();
+    plugin.active = true;
+    plugin.sidebar = null;
+    plugin.updateButtonLabel();
+    assert.equal(plugin.button.classList.has("amf-active"), false);
+    plugin.sidebar = {};
+    plugin.updateButtonLabel();
+    assert.equal(plugin.button.classList.has("amf-active"), true);
+});

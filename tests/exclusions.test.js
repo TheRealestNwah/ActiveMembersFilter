@@ -172,11 +172,40 @@ test("closing Discord settings needs no tick: a covered app leaves the toolbar b
     plugin.buttonHome = "toolbar";
     plugin.panel = { style: { display: "block" } };
     plugin.isAppCovered = () => true;
+    plugin.isAppCollapsed = () => true;
     plugin.resolveSidebar = () => assert.fail("covered app should not be searched");
     plugin.tick();
     assert.equal(plugin.lastError, null);
     assert.equal(plugin.button.style.display, "flex");
     assert.equal(plugin.panel.style.display, "none");
+});
+
+test("opening a profile modal leaves the panel in place under it", () => {
+    const plugin = new ActiveMembersFilter();
+    plugin.subscribeToPresence = () => {};
+    global.document = { body: { contains: () => true } };
+    plugin.button = { ...fakeButton(), style: { display: "flex" } };
+    plugin.buttonHome = "toolbar";
+    plugin.panel = { style: { display: "block" } };
+    plugin.isLayerOpen = () => true;
+    plugin.isAppCollapsed = () => false;
+    plugin.resolveSidebar = () => assert.fail("covered app should not be searched");
+    plugin.tick();
+    assert.equal(plugin.lastError, null);
+    assert.equal(plugin.panel.style.display, "block");
+});
+
+test("the panel paints one below the outermost z-index above the layer container", () => {
+    const plugin = new ActiveMembersFilter();
+    const body = {};
+    const outer = { z: "1500", parentElement: body };
+    const inner = { z: "auto", parentElement: outer };
+    global.document = { body, documentElement: {}, querySelector: () => inner };
+    global.getComputedStyle = (el) => ({ zIndex: el.z });
+    assert.equal(plugin.layerZIndex(), 1500);
+    global.document.querySelector = () => null;
+    assert.equal(plugin.layerZIndex(), 1002);
+    delete global.getComputedStyle;
 });
 
 test("a toolbar button waits out a long settings visit instead of floating", () => {

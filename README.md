@@ -195,6 +195,13 @@ the button now stays put underneath, exactly as Custom Presence's does, and only
 and floating pill, which sit above the page, step aside. A button that lost its toolbar
 along with the member list waits for the view to come back rather than floating.
 
+**A profile is a layer too.** Opening someone's profile puts a full-screen backdrop in
+`layerContainer`, which counted as "covered", so the panel stepped aside and Discord's own
+member list showed through the backdrop until the profile closed. The panel now paints one
+z-index below Discord's layer container (read at runtime, falling back to 1002), so a
+profile, popout or tooltip covers it naturally, and it only hides when the app itself
+collapses, as it does for settings.
+
 **Stores can arrive late.** On a cold start some of Discord's stores may not exist yet when
 the plugin starts. Looking them up only once left the panel without presence data for the
 whole session; missing stores are now retried with a growing delay (0.5 s up to 30 s).

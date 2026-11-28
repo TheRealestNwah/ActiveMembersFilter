@@ -5,7 +5,7 @@
  * @source https://github.com/TheRealestNwah/ActiveMembersFilter
  * @website https://github.com/TheRealestNwah/ActiveMembersFilter
  * @description Adds a toggle to the channel header that replaces the member list with just the people currently playing a game, listening to Spotify, streaming or watching something.
- * @version 1.5.0
+ * @version 1.5.1
  */
 
 /*
@@ -596,7 +596,7 @@ module.exports = class ActiveMembersFilter {
                React to reconcile away on its next render. */
             .amf-panel {
                 position: fixed;
-                z-index: 9998;
+                z-index: 1001; /* overridden per build by layerZIndex() */
                 box-sizing: border-box;
                 background: var(--background-gradient-chat, var(--custom-channel-members-bg, var(--background-base-lower, var(--background-secondary, #2b2d31))));
                 overflow-y: auto;
@@ -1432,9 +1432,15 @@ module.exports = class ActiveMembersFilter {
             // page (the floating pill, the panel) has to step aside. Covered
             // time doesn't count against the settle grace, so a member list
             // Discord rebuilds on the way out settles quietly.
+            //
+            // A modal such as a user profile is different: the panel sits
+            // beneath Discord's layer container (see layerZIndex), so the
+            // modal and its backdrop already cover it. Hiding it there showed
+            // Discord's own member list under the backdrop until the profile
+            // closed, so the panel only steps aside when the app collapses.
             if (this.isAppCovered()) {
                 if (this.buttonHome === "floating") this.button.style.display = "none";
-                if (this.panel) this.panel.style.display = "none";
+                if (this.panel && this.isAppCollapsed()) this.panel.style.display = "none";
                 this._sidebarMissingSince = null;
                 return;
             }
@@ -1496,7 +1502,10 @@ module.exports = class ActiveMembersFilter {
     // the main app). The second check measures nodes we already hold, so it
     // costs one rect read.
     isAppCovered() {
-        if (this.isLayerOpen()) return true;
+        return this.isLayerOpen() || this.isAppCollapsed();
+    }
+
+    isAppCollapsed() {
         // The toolbar first: it never collapses on its own, whereas a member
         // list could, and a false "covered" would freeze the UI.
         const held = [
@@ -1797,8 +1806,31 @@ module.exports = class ActiveMembersFilter {
         this.removePanel();
         const panel = document.createElement("div");
         panel.className = "amf-panel";
+        panel.style.zIndex = String(this.layerZIndex() - 1);
         document.body.appendChild(panel);
         this.panel = panel;
+    }
+
+    // The z-index Discord's modals and popouts paint at, as seen from <body>,
+    // where the panel lives. The panel goes one below it: above the member
+    // list it covers, under any profile, popout or tooltip opened over it.
+    // What counts is the outermost ancestor that sets a z-index, since that
+    // is the one competing with the panel at the root. Falls back to 1002,
+    // Discord's layer container value at the time of writing.
+    layerZIndex() {
+        const fallback = 1002;
+        try {
+            let el = document.querySelector('[class*="layerContainer"]');
+            let z = null;
+            while (el && el !== document.body && el !== document.documentElement) {
+                const value = parseInt(getComputedStyle(el).zIndex, 10);
+                if (Number.isFinite(value)) z = value;
+                el = el.parentElement;
+            }
+            return z !== null && z > 1 ? z : fallback;
+        } catch (e) {
+            return fallback;
+        }
     }
 
     removePanel() {

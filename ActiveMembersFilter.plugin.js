@@ -5,7 +5,7 @@
  * @source https://github.com/TheRealestNwah/ActiveMembersFilter
  * @website https://github.com/TheRealestNwah/ActiveMembersFilter
  * @description Adds a toggle to the channel header that replaces the member list with just the people currently playing a game, listening to Spotify, streaming or watching something.
- * @version 1.5.0
+ * @version 1.5.1
  */
 
 /*
@@ -77,6 +77,17 @@ const appsInCategory = (category) =>
 const defaultExcludedApps = () =>
     EXCLUDABLE_APPS.filter((group) => group.defaultExcluded).flatMap((group) => group.names);
 
+// this.stores key -> Discord store name.
+const STORE_NAMES = {
+    presence: "PresenceStore",
+    relationship: "RelationshipStore",
+    user: "UserStore",
+    guildMember: "GuildMemberStore",
+    guild: "GuildStore",
+    guildRole: "GuildRoleStore",
+    selectedGuild: "SelectedGuildStore",
+};
+
 module.exports = class ActiveMembersFilter {
     constructor() {
         this.NAME = "ActiveMembersFilter";
@@ -104,8 +115,11 @@ module.exports = class ActiveMembersFilter {
             guildMember: null,
             guild: null,
             selectedGuild: null,
+            guildRole: null,
             resolved: false,
         };
+        this._storeRetryAt = 0;
+        this._storeRetryDelay = 500;
 
         this.panel = null;
         this.panelSignature = null;
@@ -436,6 +450,14 @@ module.exports = class ActiveMembersFilter {
         this.subscribeToPresence();
         this.tick();
         this._mainLoop = setInterval(() => this.tick(), 1000);
+        // Resizing the window moves the member list without necessarily
+        // touching the DOM, so the overlay panel would trail it until the next
+        // timer tick.
+        this._onResize = () => {
+            this.positionButton();
+            this.positionPanel();
+        };
+        window.addEventListener("resize", this._onResize);
         this.log("started");
     }
 
@@ -448,8 +470,15 @@ module.exports = class ActiveMembersFilter {
         // right here, in the same frame. MutationObserver callbacks run before
         // the browser paints, so the toolbar is never drawn without it; waiting
         // for the throttled tick let a frame or two through and the icon blinked.
-        // Only a detached button gets here, so the toolbar lookup is rare.
-        if (this.button && !this.button.isConnected && this.buttonHome === "toolbar") {
+        // Only a detached button gets here, and only for mutations that add
+        // nodes (a returning toolbar always arrives as added nodes), so the
+        // toolbar lookup stays rare even while Discord settings is open.
+        if (
+            this.button &&
+            !this.button.isConnected &&
+            this.buttonHome === "toolbar" &&
+            mutation?.addedNodes?.length
+        ) {
             this.placeButton();
         }
         if (this._observerTimer) return;
@@ -466,6 +495,8 @@ module.exports = class ActiveMembersFilter {
 
     stop() {
         clearInterval(this._mainLoop);
+        if (this._onResize) window.removeEventListener("resize", this._onResize);
+        this._onResize = null;
         clearTimeout(this._observerTimer);
         this._observerTimer = null;
         this.unsubscribeFromPresence();
@@ -930,9 +961,16 @@ module.exports = class ActiveMembersFilter {
     // Reading activity from Discord's own PresenceStore instead of scraping
     // rendered text: works for rows that never painted, and does not depend
     // on the client's display language.
+    // Discord can still be loading some stores when the plugin starts (a cold
+    // start, or BetterDiscord loading plugins early). Only stores that were
+    // found are kept; missing ones are looked up again with a growing delay,
+    // so a store that turns up a moment later is picked up instead of being
+    // missing for the whole session, and one that never exists stops costing
+    // a module scan every pass.
     getStores() {
         if (this.stores.resolved) return this.stores;
-        this.stores.resolved = true;
+        const now = Date.now();
+        if (now < this._storeRetryAt) return this.stores;
 
         const W = window.BdApi?.Webpack;
         if (!W) return this.stores;
@@ -957,14 +995,21 @@ module.exports = class ActiveMembersFilter {
             return null;
         };
 
-        this.stores.presence = pick("PresenceStore");
-        this.stores.relationship = pick("RelationshipStore");
-        this.stores.user = pick("UserStore");
-        this.stores.guildMember = pick("GuildMemberStore");
-        this.stores.guild = pick("GuildStore");
-        this.stores.guildRole = pick("GuildRoleStore");
-        this.stores.selectedGuild = pick("SelectedGuildStore");
-        this.log("stores resolved", this.storeReport());
+        let missing = 0;
+        for (const [key, name] of Object.entries(STORE_NAMES)) {
+            if (!this.stores[key]) this.stores[key] = pick(name);
+            if (!this.stores[key]) missing++;
+        }
+        if (missing) {
+            this._storeRetryAt = now + this._storeRetryDelay;
+            this._storeRetryDelay = Math.min(this._storeRetryDelay * 2, 30000);
+            this.log(`stores: ${missing} missing, retrying`, this.storeReport());
+        } else {
+            this.stores.resolved = true;
+            this.log("stores resolved", this.storeReport());
+        }
+        // A store that just appeared may change what the panel shows.
+        this.collectionDirty = true;
         return this.stores;
     }
 
@@ -1209,14 +1254,21 @@ module.exports = class ActiveMembersFilter {
     // Mirrors how Discord groups the member list: by the member's highest
     // hoisted role. Members with no hoisted role fall into "Online".
     groupFromMember(member, lookupRole) {
-        const fallback = { name: "Online", position: -1 };
+        const fallback = { key: "online", name: "Online", position: -1 };
         if (!member) return fallback;
         let best = null;
         for (const roleId of member.roles || []) {
             const role = lookupRole(roleId);
             if (role?.hoist && (!best || role.position > best.position)) best = role;
         }
-        return best ? { name: best.name, position: best.position } : fallback;
+        // Keyed by role id, not name: two hoisted roles can share a name (or be
+        // called "Online") and must still be separate groups, as in Discord.
+        if (!best) return fallback;
+        return {
+            key: `role:${best.id ?? best.name}:${best.position}`,
+            name: best.name,
+            position: best.position,
+        };
     }
 
     // Discord reports someone streaming as plain "online", so the streaming
@@ -1324,10 +1376,10 @@ module.exports = class ActiveMembersFilter {
                 avatar: this.avatarUrlFor(guildId, id, user),
             };
 
-            if (!byGroup.has(group.name)) {
-                byGroup.set(group.name, { name: group.name, position: group.position, members: [] });
+            if (!byGroup.has(group.key)) {
+                byGroup.set(group.key, { name: group.name, position: group.position, members: [] });
             }
-            byGroup.get(group.name).members.push(entry);
+            byGroup.get(group.key).members.push(entry);
             total++;
         }
 
@@ -1359,6 +1411,8 @@ module.exports = class ActiveMembersFilter {
     tick() {
         try {
             this.lastError = null;
+            // No-op once subscribed; otherwise retries until PresenceStore exists.
+            this.subscribeToPresence();
 
             // Switching channels re-renders the header toolbar and takes our
             // button with it. Put the same node back, as Custom Presence does,
@@ -1370,9 +1424,24 @@ module.exports = class ActiveMembersFilter {
                 if (!this.placeButton()) return;
             } else if (this.buttonHome === "floating") this.rehomeButton();
 
+            // While Discord settings or a full-screen modal covers the app,
+            // freeze. Discord's own layer already hides a button sitting in
+            // its toolbar, as it does for Custom Presence's, so leave it
+            // shown: hiding it meant it came back only on a later tick, a
+            // visible beat after settings closed. Only what we draw above the
+            // page (the floating pill, the panel) has to step aside. Covered
+            // time doesn't count against the settle grace, so a member list
+            // Discord rebuilds on the way out settles quietly.
+            if (this.isAppCovered()) {
+                if (this.buttonHome === "floating") this.button.style.display = "none";
+                if (this.panel) this.panel.style.display = "none";
+                this._sidebarMissingSince = null;
+                return;
+            }
+
             // Hidden rather than unmounted, so the toggle state survives a
             // trip to the Friends tab and comes back as the user left it.
-            const hidden = this.isLayerOpen() || !this.inGuildView();
+            const hidden = !this.inGuildView();
             this.button.style.display = hidden ? "none" : "flex";
             if (this.panel) this.panel.style.display = hidden ? "none" : "block";
             if (hidden) return;
@@ -1420,6 +1489,23 @@ module.exports = class ActiveMembersFilter {
     inGuildView() {
         if (!this.stores.selectedGuild) return true;
         return !!this.currentGuildId();
+    }
+
+    // Covered: a full-screen layer is open, or the page we sit on is still
+    // there but Discord has collapsed it out of view (what settings does to
+    // the main app). The second check measures nodes we already hold, so it
+    // costs one rect read.
+    isAppCovered() {
+        if (this.isLayerOpen()) return true;
+        // The toolbar first: it never collapses on its own, whereas a member
+        // list could, and a false "covered" would freeze the UI.
+        const held = [
+            this.buttonHome === "toolbar" ? this.button?.parentElement : null,
+            this.sidebar,
+        ].find((el) => el?.isConnected);
+        if (!held) return false;
+        const r = held.getBoundingClientRect();
+        return r.width === 0 && r.height === 0;
     }
 
     // A layer only counts as "open" if something in it actually covers the app.
@@ -1642,7 +1728,9 @@ module.exports = class ActiveMembersFilter {
             data.groups.map((g) => [
                 g.name,
                 g.members.map(
-                    (m) => `${m.id}:${m.status}:${m.activity.platform || ""}:${m.activity.label}`
+                    // Everything the row draws, so a nickname, name colour or
+                    // avatar change re-renders too, not just activity changes.
+                    (m) => [m.id, m.name, m.color, m.avatar, m.status, m.activity.platform || "", m.activity.label]
                 ),
             ]),
         ]);
@@ -1917,6 +2005,16 @@ module.exports = class ActiveMembersFilter {
             return true;
         }
         if (!force && this.buttonHome === "toolbar") {
+            // The toolbar and the member list gone together means Discord
+            // took the whole channel view away (settings, a full-screen
+            // modal, a reload of the view), not that this layout lacks a
+            // toolbar. Wait for it however long that takes: floating here
+            // left the button as a pill that only moved back home a beat
+            // after settings closed.
+            if (!this.sidebar?.isConnected || this.isLayerOpen()) {
+                this._buttonLostAt = null;
+                return false;
+            }
             if (this._buttonLostAt === null) this._buttonLostAt = Date.now();
             if (Date.now() - this._buttonLostAt < this.settleGraceMs) return false;
         }
@@ -2017,7 +2115,7 @@ module.exports = class ActiveMembersFilter {
         push(`window: ${window.innerWidth}x${window.innerHeight}  dpr=${window.devicePixelRatio}`);
         push(`button mounted: ${!!this.button && document.body.contains(this.button)} (${this.buttonHome || "unmounted"})`);
         push(`profile opener resolved: ${!!this.profileOpener()}`);
-        push(`layer considered open (button hidden): ${this.isLayerOpen()}`);
+        push(`layer considered open: ${this.isLayerOpen()}; app covered (UI frozen): ${this.isAppCovered()}`);
         push(`last tick error: ${this.lastError ? this.lastError.message : "none"}`);
         push("");
 

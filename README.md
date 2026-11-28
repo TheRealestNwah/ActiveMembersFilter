@@ -187,6 +187,18 @@ has to happen inside the `observer()` call itself: MutationObserver callbacks ru
 the browser paints, but the throttled tick runs up to 100 ms later, which is long enough
 for a frame without the button to reach the screen.
 
+**Hiding under a layer made it late coming back.** While Discord settings or a full-screen
+modal was open, the button was hidden, and after the layer closed it only reappeared on a
+later pass; a long settings visit also dropped it to the floating pill, which then had to
+move back into the toolbar. Discord's layer already covers anything in its own toolbar, so
+the button now stays put underneath, exactly as Custom Presence's does, and only the panel
+and floating pill, which sit above the page, step aside. A button that lost its toolbar
+along with the member list waits for the view to come back rather than floating.
+
+**Stores can arrive late.** On a cold start some of Discord's stores may not exist yet when
+the plugin starts. Looking them up only once left the panel without presence data for the
+whole session; missing stores are now retried with a growing delay (0.5 s up to 30 s).
+
 ## Known issues
 
 - **Bounded by what Discord has loaded.** Discord fetches guild member lists lazily, so

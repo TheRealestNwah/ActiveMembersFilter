@@ -114,7 +114,93 @@ test("observer puts a removed toolbar button back immediately, not on the next t
     plugin.buttonHome = "toolbar";
     const inserted = [];
     plugin.findToolbar = () => ({ firstChild: null, insertBefore: (el) => inserted.push(el) });
-    plugin.observer({ target: null });
+    plugin.observer({ target: null, addedNodes: [{}] });
     assert.deepEqual(inserted, [plugin.button]);
+    clearTimeout(plugin._observerTimer);
+});
+
+test("stores missing at start are looked up again later", () => {
+    const Stores = {};
+    global.window = { BdApi: { Webpack: { Stores } } };
+    const plugin = new ActiveMembersFilter();
+    plugin.log = () => {};
+
+    assert.equal(plugin.getStores().presence, null);
+    assert.equal(plugin.stores.resolved, false);
+
+    const listeners = [];
+    Stores.PresenceStore = { addChangeListener: (fn) => listeners.push(fn) };
+    for (const name of ["RelationshipStore", "UserStore", "GuildMemberStore", "GuildStore", "GuildRoleStore", "SelectedGuildStore"]) {
+        Stores[name] = {};
+    }
+    plugin._storeRetryAt = 0; // skip the back-off wait
+    assert.equal(plugin.subscribeToPresence(), true);
+    assert.equal(plugin.stores.presence, Stores.PresenceStore);
+    assert.equal(plugin.stores.resolved, true);
+    assert.equal(listeners.length, 1);
+});
+
+test("store retries back off instead of scanning every pass", () => {
+    let scans = 0;
+    global.window = { BdApi: { Webpack: { getModule: () => (scans++, null) } } };
+    const plugin = new ActiveMembersFilter();
+    plugin.log = () => {};
+    plugin.getStores();
+    const first = scans;
+    plugin.getStores();
+    assert.equal(scans, first);
+});
+
+test("hoisted roles that share a name stay separate groups", () => {
+    const plugin = new ActiveMembersFilter();
+    const roles = {
+        a: { id: "a", name: "Online", hoist: true, position: 5 },
+        b: { id: "b", name: "Online", hoist: true, position: 2 },
+    };
+    const lookup = (id) => roles[id] || null;
+    const first = plugin.groupFromMember({ roles: ["a"] }, lookup);
+    const second = plugin.groupFromMember({ roles: ["b"] }, lookup);
+    const none = plugin.groupFromMember({ roles: [] }, lookup);
+    assert.equal(new Set([first.key, second.key, none.key]).size, 3);
+});
+
+test("closing Discord settings needs no tick: a covered app leaves the toolbar button shown", () => {
+    const plugin = new ActiveMembersFilter();
+    plugin.subscribeToPresence = () => {};
+    global.document = { body: { contains: () => true } };
+    plugin.button = { ...fakeButton(), style: { display: "flex" } };
+    plugin.buttonHome = "toolbar";
+    plugin.panel = { style: { display: "block" } };
+    plugin.isAppCovered = () => true;
+    plugin.resolveSidebar = () => assert.fail("covered app should not be searched");
+    plugin.tick();
+    assert.equal(plugin.lastError, null);
+    assert.equal(plugin.button.style.display, "flex");
+    assert.equal(plugin.panel.style.display, "none");
+});
+
+test("a toolbar button waits out a long settings visit instead of floating", () => {
+    const plugin = new ActiveMembersFilter();
+    const floated = [];
+    global.document = { body: { appendChild: (el) => floated.push(el) } };
+    plugin.button = fakeButton();
+    plugin.buttonHome = "toolbar";
+    plugin.sidebar = { isConnected: false };
+    plugin.findToolbar = () => null;
+    plugin._buttonLostAt = Date.now() - plugin.settleGraceMs * 10;
+    assert.equal(plugin.placeButton(), false);
+    assert.equal(floated.length, 0);
+    assert.equal(plugin.buttonHome, "toolbar");
+});
+
+test("observer skips the toolbar lookup for mutations that add nothing", () => {
+    const plugin = new ActiveMembersFilter();
+    plugin.tick = () => {};
+    plugin.button = { ...fakeButton(), isConnected: false };
+    plugin.buttonHome = "toolbar";
+    let lookups = 0;
+    plugin.findToolbar = () => (lookups++, null);
+    plugin.observer({ target: null, addedNodes: [] });
+    assert.equal(lookups, 0);
     clearTimeout(plugin._observerTimer);
 });

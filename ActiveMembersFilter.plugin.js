@@ -5,7 +5,7 @@
  * @source https://github.com/TheRealestNwah/ActiveMembersFilter
  * @website https://github.com/TheRealestNwah/ActiveMembersFilter
  * @description Adds a toggle to the channel header that replaces the member list with just the people currently playing a game, listening to Spotify, streaming or watching something.
- * @version 1.5.0
+ * @version 1.5.1
  */
 
 /*
@@ -1136,13 +1136,21 @@ module.exports = class ActiveMembersFilter {
     //
     //   streaming  name="Twitch"   state="HELLDIVERS 2"  details="stream title"
     //   listening  name="Spotify"  details="track"       state="artist"
+    //   listening  name="YouTube Music"  details="track"  state="artist"
     //
     // so "Streaming Twitch" and "Listening to Spotify" told you nothing about
-    // what was on. Prefer the content, fall back to the platform.
+    // what was on. Prefer the content, fall back to the platform. YouTube
+    // Music track titles are often long "Artist - Song (Official Video)"
+    // strings that get cut off, so it shows the artist instead.
     activitySubject(a) {
         const first = (...values) => values.find((v) => typeof v === "string" && v.trim()) || "";
         if (a.type === 1) return first(a.state, a.details, a.name, "?");
-        if (a.type === 2) return first(a.details, a.name, "?");
+        if (a.type === 2) {
+            if (normalizeAppName(a.name) === normalizeAppName("YouTube Music")) {
+                return first(a.state, a.details, a.name, "?");
+            }
+            return first(a.details, a.name, "?");
+        }
         // Rich-presence apps (e.g. Plex) set name="Plex" and put the title in
         // details/state. Discord's own profile honours status_display_type
         // (0 name, 1 state, 2 details) to pick which one headlines.

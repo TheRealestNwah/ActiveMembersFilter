@@ -5,7 +5,7 @@
  * @source https://github.com/TheRealestNwah/ActiveMembersFilter
  * @website https://github.com/TheRealestNwah/ActiveMembersFilter
  * @description Adds a toggle to the channel header that replaces the member list with just the people currently playing a game, listening to Spotify, streaming or watching something.
- * @version 1.4.2
+ * @version 1.4.3
  */
 
 /*
@@ -124,6 +124,8 @@ module.exports = class ActiveMembersFilter {
         this._observerTimer = null;
         this._lastObserverTick = 0;
         this._sidebarMissingSince = null;
+        this._hadSidebar = false; // found a member list at least once
+        this._buttonLostAt = null; // when Discord last threw our button away
         // How long the member list may be absent before that counts as a real
         // absence rather than Discord still building the view.
         this.settleGraceMs = 3000;
@@ -1350,8 +1352,15 @@ module.exports = class ActiveMembersFilter {
         try {
             this.lastError = null;
 
-            if (!this.button || !document.body.contains(this.button)) this.mountButton();
-            else if (this.buttonHome === "floating") this.rehomeButton();
+            // Switching channels re-renders the header toolbar and takes our
+            // button with it. Put the same node back, as Custom Presence does,
+            // rather than building a new one: a new node lost the toggle's
+            // highlight, and mounting it while the new toolbar wasn't there yet
+            // flashed the floating pill.
+            if (!this.button) this.mountButton();
+            else if (!document.body.contains(this.button)) {
+                if (!this.placeButton()) return;
+            } else if (this.buttonHome === "floating") this.rehomeButton();
 
             // Hidden rather than unmounted, so the toggle state survives a
             // trip to the Friends tab and comes back as the user left it.
@@ -1365,20 +1374,27 @@ module.exports = class ActiveMembersFilter {
                 this.sidebar = sidebar;
                 if (sidebar) this.log(`member sidebar acquired via "${this.sidebarStrategy}"`, sidebar);
             }
-            if (this.sidebar) this._sidebarMissingSince = null;
-            else if (this._sidebarMissingSince === null) this._sidebarMissingSince = Date.now();
+            if (this.sidebar) {
+                this._sidebarMissingSince = null;
+                this._hadSidebar = true;
+            } else if (this._sidebarMissingSince === null) this._sidebarMissingSince = Date.now();
+
+            // Discord builds the member list a beat after the rest of the app,
+            // so on a cold start — and for a moment after switching channels or
+            // servers — "No member list" is a true statement arriving too early
+            // to mean anything. While it settles, leave the button and panel
+            // exactly as they were instead of flashing the failure state; on a
+            // cold start, when there is nothing to leave as it was, hold the
+            // button back.
+            const settling =
+                !this.sidebar && Date.now() - this._sidebarMissingSince < this.settleGraceMs;
+            if (settling) {
+                if (!this._hadSidebar) this.button.style.display = "none";
+                return;
+            }
 
             this.positionButton();
             this.updateButtonLabel();
-
-            // Discord builds the member list a beat after the rest of the app,
-            // so on a cold start — and for a moment after switching servers —
-            // "No member list" is a true statement arriving too early to mean
-            // anything. Hold the button back until the absence looks real, so
-            // startup doesn't flash what is otherwise a failure state.
-            if (!this.sidebar && Date.now() - this._sidebarMissingSince < this.settleGraceMs) {
-                this.button.style.display = "none";
-            }
 
             if (this.active && this.sidebar) this.applyFilter();
             else if (this.active) this.removePanel(); // sidebar went away
@@ -1866,23 +1882,43 @@ module.exports = class ActiveMembersFilter {
             this.dumpDebugInfo();
         });
 
-        // Sit in Discord's own toolbar when we can find it; fall back to a
-        // floating pill so the control is never simply absent.
+        this.button = btn;
+        this.buttonHome = null;
+        this.placeButton(true);
+        this.updateButtonLabel();
+        this.log(`button mounted (${this.buttonHome})`);
+    }
+
+    // Sit in Discord's own toolbar when we can find it; fall back to a
+    // floating pill so the control is never simply absent. A button that was
+    // in the toolbar waits out the settle grace for the next toolbar before
+    // falling back, because between channels there briefly is none. Returns
+    // whether the button is in the page.
+    placeButton(force = false) {
+        const btn = this.button;
         const toolbar = this.findToolbar();
         if (toolbar) {
+            this._buttonLostAt = null;
+            btn.classList.remove("amf-floating");
             btn.classList.add("amf-in-toolbar");
+            btn.style.left = "";
+            btn.style.top = "";
+            btn.style.right = "";
             toolbar.insertBefore(btn, toolbar.firstChild);
             this.buttonHome = "toolbar";
-        } else {
-            btn.classList.add("amf-floating");
-            document.body.appendChild(btn);
-            this.buttonHome = "floating";
+            return true;
         }
-
-        this.button = btn;
-        this.updateButtonLabel();
+        if (!force && this.buttonHome === "toolbar") {
+            if (this._buttonLostAt === null) this._buttonLostAt = Date.now();
+            if (Date.now() - this._buttonLostAt < this.settleGraceMs) return false;
+        }
+        this._buttonLostAt = null;
+        btn.classList.remove("amf-in-toolbar");
+        btn.classList.add("amf-floating");
+        document.body.appendChild(btn);
+        this.buttonHome = "floating";
         this.positionButton();
-        this.log(`button mounted (${this.buttonHome})`);
+        return true;
     }
 
     // BetterDiscord starts plugins before Discord has finished building the
@@ -1925,6 +1961,7 @@ module.exports = class ActiveMembersFilter {
             return;
         }
         this.button.classList.remove("amf-idle");
+        this.button.classList.toggle("amf-active", this.active);
         if (this.buttonLabel) {
             this.buttonLabel.textContent = this.active ? "Showing Active Only" : "Show Active Only";
         }

@@ -177,6 +177,13 @@ could take a few seconds to land. It now also listens to BetterDiscord's `observ
 (every DOM change, coalesced to at most one pass per 100 ms) and re-checks for the toolbar
 every 250 ms, so it shows up as soon as Discord paints the header.
 
+**Switching channels throws the button away.** Discord re-renders the channel header on
+every channel switch, removing the button along with the old toolbar, and the member list
+is briefly absent too. The plugin used to build a fresh button (floating, if the new
+toolbar wasn't there yet), hide it while the member list was missing, and lose the toggle
+highlight, so the icon flickered. It now puts the same button node back into the new
+toolbar and leaves the button and panel as they were while the view settles.
+
 ## Known issues
 
 - **Bounded by what Discord has loaded.** Discord fetches guild member lists lazily, so

@@ -182,7 +182,10 @@ every channel switch, removing the button along with the old toolbar, and the me
 is briefly absent too. The plugin used to build a fresh button (floating, if the new
 toolbar wasn't there yet), hide it while the member list was missing, and lose the toggle
 highlight, so the icon flickered. It now puts the same button node back into the new
-toolbar and leaves the button and panel as they were while the view settles.
+toolbar and leaves the button and panel as they were while the view settles. Putting it back
+has to happen inside the `observer()` call itself: MutationObserver callbacks run before
+the browser paints, but the throttled tick runs up to 100 ms later, which is long enough
+for a frame without the button to reach the screen.
 
 ## Known issues
 

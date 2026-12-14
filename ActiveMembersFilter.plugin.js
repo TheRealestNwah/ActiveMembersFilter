@@ -5,7 +5,7 @@
  * @source https://github.com/TheRealestNwah/ActiveMembersFilter
  * @website https://github.com/TheRealestNwah/ActiveMembersFilter
  * @description Adds a toggle to the channel header that replaces the member list with just the people currently playing a game, listening to Spotify, streaming or watching something.
- * @version 1.5.1
+ * @version 1.5.2
  */
 
 /*
@@ -1346,8 +1346,8 @@ module.exports = class ActiveMembersFilter {
         const display = a.status_display_type ?? a.statusDisplayType;
         if (display === 1) return first(a.state, a.name, a.details, "?");
         if (display === 2) return first(a.details, a.name, a.state, "?");
-        // "Watching" is always an integration; name is just the service.
-        if (a.type === 3) return first(a.details, a.name, a.state, "?");
+        // Otherwise the name headlines, as in Discord's own list: "Watching
+        // YouTube", not the video title.
         return first(a.name, a.details, a.state, "?");
     }
 

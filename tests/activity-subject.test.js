@@ -30,3 +30,15 @@ test("activity label uses the YouTube Music artist from PresenceStore", () => {
     });
     assert.equal(plugin.activityInfoForUser("1").label, "Listening to Joyner Lucas");
 });
+
+test("Watching shows the service name, like Discord's own list", () => {
+    const plugin = new ActiveMembersFilter();
+    const a = { type: 3, name: "YouTube", details: "Some video title", state: "Some channel" };
+    assert.equal(plugin.activitySubject(a), "YouTube");
+});
+
+test("Watching honours status_display_type when the app sets it", () => {
+    const plugin = new ActiveMembersFilter();
+    const a = { type: 3, name: "YouTube", details: "Some video title", status_display_type: 2 };
+    assert.equal(plugin.activitySubject(a), "Some video title");
+});

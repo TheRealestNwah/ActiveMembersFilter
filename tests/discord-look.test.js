@@ -21,3 +21,14 @@ test("activity icons follow Discord's type-to-icon mapping", () => {
     assert.notEqual(icons[2], icons[0]);
     assert.equal(icons[4], undefined, "custom status has no icon");
 });
+
+test("themed status colours fall back to null without a Discord status dot", () => {
+    const plugin = new ActiveMembersFilter();
+    const saved = global.document;
+    global.document = { querySelectorAll: () => [] };
+    try {
+        assert.equal(plugin.themedStatusColors(), null);
+    } finally {
+        global.document = saved;
+    }
+});

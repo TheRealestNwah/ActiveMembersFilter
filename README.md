@@ -103,6 +103,13 @@ the app's own icon. The path data and the status colours (online `#45a366`, idle
 `#ffc04e`, do not disturb `#da3e44`, streaming `#9147ff`, offline `#84858d`) are copied
 from Discord's client, so they need updating by hand if Discord restyles them.
 
+Themes such as Nordic recolour Discord's status dots with selectors on Discord's own
+class names, which never match the panel's dots. So when the panel renders, it clones one
+of Discord's real status dots (the account panel always has one) next to the original,
+sets each default colour on it and reads back what the theme turns it into. The panel's
+dots and activity icons use those colours, falling back to the defaults when no theme
+changes them or no Discord status dot is on screen.
+
 Rows also carry the member's **server tag** and **nameplate**, read from the user record
 Discord already has loaded: the tag from `primaryGuild` (shown only when the member has
 switched it on), the nameplate from `collectibles.nameplate`. The nameplate is drawn the

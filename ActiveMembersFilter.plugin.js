@@ -5,7 +5,7 @@
  * @source https://github.com/TheRealestNwah/ActiveMembersFilter
  * @website https://github.com/TheRealestNwah/ActiveMembersFilter
  * @description Adds a toggle to the channel header that replaces the member list with just the people currently playing a game, listening to Spotify, streaming or watching something.
- * @version 1.5.2
+ * @version 1.5.3
  */
 
 /*
@@ -867,7 +867,7 @@ module.exports = class ActiveMembersFilter {
                 flex: 0 0 auto;
                 width: 12px;
                 height: 12px;
-                color: ${this.statusColors().online};
+                color: var(--amf-status-online, ${this.statusColors().online});
             }
             /* The text, not the row, carries the ellipsis, so the platform
                icon is never the thing that gets clipped away. */
@@ -987,6 +987,53 @@ module.exports = class ActiveMembersFilter {
         document.body.appendChild(svg);
     }
 
+    // Themes such as Nordic recolour Discord's status dots with selectors on
+    // Discord's own markup (`.mask_x rect[fill="#45a366"]`), which never reach
+    // this plugin's dots. So read the colour off a real one: clone the <svg>
+    // around a status rect Discord has drawn (the account panel always has
+    // one) next to the original, so the same theme selectors match, set each
+    // default colour on it and read back what the theme turns it into. The
+    // clone is removed in the same tick. Re-probed at most every few seconds,
+    // so a theme switch is picked up without churning the DOM on every pass.
+    themedStatusColors() {
+        const now = Date.now();
+        if (this.themedColorsCache && now - this.themedColorsCache.at < 5000) {
+            return this.themedColorsCache.colors;
+        }
+        const defaults = this.statusColors();
+        const selector = Object.values(defaults)
+            .map((hex) => `rect[fill="${hex}"]`)
+            .join(",");
+        let colors = null;
+        let probe = null;
+        try {
+            const svg = Array.from(document.querySelectorAll(selector))
+                .map((r) => r.closest("svg"))
+                .find((s) => s && s.parentNode && !s.closest(".amf-panel"));
+            if (svg) {
+                probe = svg.cloneNode(true);
+                probe.setAttribute("aria-hidden", "true");
+                probe.style.cssText =
+                    "position:absolute;left:-9999px;top:-9999px;visibility:hidden;pointer-events:none";
+                svg.parentNode.appendChild(probe);
+                const rect = probe.querySelector(selector);
+                if (rect) {
+                    colors = {};
+                    for (const [key, hex] of Object.entries(defaults)) {
+                        rect.setAttribute("fill", hex);
+                        colors[key] = getComputedStyle(rect).fill || hex;
+                    }
+                }
+            }
+        } catch (e) {
+            colors = null;
+        } finally {
+            probe?.remove();
+        }
+        this.themedColorsCache = { at: now, colors };
+        return colors;
+    }
+
     // Discord's own status colours, as its status indicator resolves them
     // (GREEN_NEW_38, YELLOW_NEW_30, RED_NEW_46, PLATFORM_TWITCH, NEUTRAL_34).
     statusColors() {
@@ -1083,6 +1130,8 @@ module.exports = class ActiveMembersFilter {
         circle.setAttribute("cy", "5");
         circle.setAttribute("r", "5");
         circle.setAttribute("fill", colors[key]);
+        // The theme's colour, when renderPanel found one (see themedStatusColors).
+        circle.style.fill = `var(--amf-status-${key}, ${colors[key]})`;
         // "online" is the only unmasked shape: a plain filled circle.
         if (key !== "online") circle.setAttribute("mask", `url(#amf-mask-${key})`);
 
@@ -2063,6 +2112,12 @@ module.exports = class ActiveMembersFilter {
         // scrolled list back to the top whenever anyone's activity changed.
         const scrollTop = panel.scrollTop;
         panel.textContent = "";
+
+        const themed = this.themedStatusColors();
+        for (const key of Object.keys(this.statusColors())) {
+            if (themed?.[key]) panel.style.setProperty(`--amf-status-${key}`, themed[key]);
+            else panel.style.removeProperty(`--amf-status-${key}`);
+        }
 
         const head = document.createElement("div");
         head.className = "amf-panel-head";

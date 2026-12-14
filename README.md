@@ -96,12 +96,12 @@ stream reads `Streaming HELLDIVERS 2` rather than `Streaming Twitch`, falling ba
 platform when nothing better is set. YouTube Music is the exception: it shows the artist
 (`state`) rather than the track, falling back to the track when no artist is set.
 
-Each activity line starts with a small icon, picked the way Discord's own list picks it:
-the app's own icon when the activity comes from an app Discord has a record for (YouTube,
-a game with rich presence), read from `ApplicationStore`; otherwise a generic icon for the
-activity type (controller, music note, camera, screen, trophy). Detected games and Spotify
-have no app icon, so they get the generic one. Discord loads app records on demand, so an
-app icon can appear a few seconds after the row does.
+Each activity line starts with the same icon Discord's own member list uses for that
+activity type: a controller for playing and competing, a music note for listening, a TV
+for watching and streaming. Like Discord, it is tinted in the "online" green and is never
+the app's own icon. The path data and the status colours (online `#45a366`, idle
+`#ffc04e`, do not disturb `#da3e44`, streaming `#9147ff`, offline `#84858d`) are copied
+from Discord's client, so they need updating by hand if Discord restyles them.
 
 Rows also carry the member's **server tag** and **nameplate**, read from the user record
 Discord already has loaded: the tag from `primaryGuild` (shown only when the member has

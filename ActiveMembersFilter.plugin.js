@@ -5,7 +5,7 @@
  * @source https://github.com/TheRealestNwah/ActiveMembersFilter
  * @website https://github.com/TheRealestNwah/ActiveMembersFilter
  * @description Adds a toggle to the channel header that replaces the member list with just the people currently playing a game, listening to Spotify, streaming or watching something.
- * @version 1.5.2
+ * @version 1.5.3
  */
 
 /*
@@ -105,7 +105,6 @@ const STORE_NAMES = {
     guild: "GuildStore",
     guildRole: "GuildRoleStore",
     selectedGuild: "SelectedGuildStore",
-    application: "ApplicationStore",
 };
 
 module.exports = class ActiveMembersFilter {
@@ -868,10 +867,7 @@ module.exports = class ActiveMembersFilter {
                 flex: 0 0 auto;
                 width: 12px;
                 height: 12px;
-            }
-            .amf-app-icon {
-                border-radius: 3px;
-                object-fit: cover;
+                color: ${this.statusColors().online};
             }
             /* The text, not the row, carries the ellipsis, so the platform
                icon is never the thing that gets clipped away. */
@@ -991,13 +987,15 @@ module.exports = class ActiveMembersFilter {
         document.body.appendChild(svg);
     }
 
+    // Discord's own status colours, as its status indicator resolves them
+    // (GREEN_NEW_38, YELLOW_NEW_30, RED_NEW_46, PLATFORM_TWITCH, NEUTRAL_34).
     statusColors() {
         return {
-            online: "#23a55a",
-            idle: "#f0b232",
-            dnd: "#f23f43",
-            streaming: "#593695",
-            offline: "#80848e",
+            online: "#45a366",
+            idle: "#ffc04e",
+            dnd: "#da3e44",
+            streaming: "#9147ff",
+            offline: "#84858d",
         };
     }
 
@@ -1018,55 +1016,31 @@ module.exports = class ActiveMembersFilter {
         };
     }
 
-    // Small glyphs for each activity type, shown before the activity line
-    // the way Discord's own member list does. Drawn for this plugin; even-odd
-    // filling cuts the holes in the outlines.
+    // The glyph before each activity line, matching Discord's own member
+    // list: its GameControllerIcon for playing and competing, MusicIcon for
+    // listening, TvIcon for watching and streaming. Path data copied from
+    // Discord's client; tinted with the "online" status colour, as Discord
+    // tints them.
     activityTypeIcons() {
-        return {
-            0: {
-                // game controller
-                viewBox: "0 0 24 24",
-                path: "M7 6h10a5 5 0 0 1 4.9 6l-.8 4.2a2.6 2.6 0 0 1-4.5 1.2L14.5 15h-5l-2.1 2.4a2.6 2.6 0 0 1-4.5-1.2L2.1 12A5 5 0 0 1 7 6zM7 9v1.5H5.5V12H7v1.5h1.5V12H10v-1.5H8.5V9zM16.5 9.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM14.5 11.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2z",
-                fillRule: "evenodd",
-            },
-            1: {
-                // video camera
-                viewBox: "0 0 24 24",
-                path: "M3 6h12a1 1 0 0 1 1 1v3l5-3v10l-5-3v3a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1z",
-            },
-            2: {
-                // music note
-                viewBox: "0 0 24 24",
-                path: "M9 3h10v4h-8v10a4 4 0 1 1-2-3.46z",
-            },
-            3: {
-                // screen
-                viewBox: "0 0 24 24",
-                path: "M3 4h18a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM4 6v9h16V6zM8 19h8v2H8z",
-                fillRule: "evenodd",
-            },
-            5: {
-                // trophy
-                viewBox: "0 0 24 24",
-                path: "M7 3h10v2h4v3a4 4 0 0 1-4 4h-.3A5 5 0 0 1 13 15.9V18h3v3H8v-3h3v-2.1A5 5 0 0 1 7.3 12H7a4 4 0 0 1-4-4V5h4zM5 7v1a2 2 0 0 0 2 2V7zM17 7v3a2 2 0 0 0 2-2V7z",
-                fillRule: "evenodd",
-            },
+        const controller = {
+            viewBox: "0 0 24 24",
+            path: "M20.97 4.06c0 .18.08.35.24.43.55.28.9.82 1.04 1.42.3 1.24.75 3.7.75 7.09v4.91a3.09 3.09 0 0 1-5.85 1.38l-1.76-3.51a1.09 1.09 0 0 0-1.23-.55c-.57.13-1.36.27-2.16.27s-1.6-.14-2.16-.27c-.49-.11-1 .1-1.23.55l-1.76 3.51A3.09 3.09 0 0 1 1 17.91V13c0-3.38.46-5.85.75-7.1.15-.6.49-1.13 1.04-1.4a.47.47 0 0 0 .24-.44c0-.7.48-1.320 1.2-1.47l2.930-.62c.5-.1 1 .06 1.36.4.35.34.78.71 1.28.68a42.4 42.4 0 0 1 4.4 0c.5.03.93-.34 1.28-.69.35-.33.86-.5 1.36-.39l2.94.62c.7.15 1.19.78 1.19 1.47ZM20 7.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0ZM15.5 12a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3ZM5 7a1 1 0 0 1 2 0v1h1a1 1 0 0 1 0 2H7v1a1 1 0 1 1-2 0v-1H4a1 1 0 1 1 0-2h1V7Z",
+            fillRule: "evenodd",
         };
-    }
-
-    // An app icon image that swaps itself for the generic type icon if the
-    // image fails to load.
-    buildAppIcon(url, type) {
-        const img = document.createElement("img");
-        img.className = "amf-activity-icon amf-app-icon";
-        img.src = url;
-        img.alt = "";
-        img.addEventListener("error", () => {
-            const fallback = this.buildActivityTypeIcon(type);
-            if (fallback && img.parentNode) img.replaceWith(fallback);
-            else img.remove();
-        });
-        return img;
+        const tv = {
+            viewBox: "0 0 24 24",
+            path: "M4 3a3 3 0 0 0-3 3v9a3 3 0 0 0 3 3h16a3 3 0 0 0 3-3V6a3 3 0 0 0-3-3H4ZM6 20a1 1 0 1 0 0 2h12a1 1 0 1 0 0-2H6Z",
+        };
+        return {
+            0: controller,
+            1: tv,
+            2: {
+                viewBox: "0 0 24 24",
+                path: "M8.65 1.51A2 2 0 0 0 6 3.41v9.88A3.98 3.98 0 0 0 4.5 13C2.57 13 1 14.34 1 16s1.57 3 3.5 3S8 17.66 8 16V5.4l11 3.81v7.08a3.98 3.98 0 0 0-1.5-.29c-1.93 0-3.5 1.34-3.5 3s1.57 3 3.5 3 3.5-1.34 3.5-3V7.03c0-.74-.47-1.4-1.18-1.65L8.65 1.51Z",
+            },
+            3: tv,
+            5: controller,
+        };
     }
 
     buildActivityTypeIcon(type) {
@@ -1212,7 +1186,6 @@ module.exports = class ActiveMembersFilter {
             GuildStore: !!this.stores.guild,
             GuildRoleStore: !!this.stores.guildRole,
             SelectedGuildStore: !!this.stores.selectedGuild,
-            ApplicationStore: !!this.stores.application,
         };
     }
 
@@ -1253,7 +1226,6 @@ module.exports = class ActiveMembersFilter {
             name: a.name || "",
             subject: this.activitySubject(a),
             platform: this.platformFor(a),
-            appIcon: this.appIconUrlFor(a),
             label: `${verb} ${this.activitySubject(a)}`.trim(),
         };
     }
@@ -1270,33 +1242,6 @@ module.exports = class ActiveMembersFilter {
         return [...this.settings.excludedApps, ...this.settings.customExcludedApps]
             .map(normalizeAppName)
             .includes(name);
-    }
-
-    // The icon of the app behind the activity (YouTube, a game with rich
-    // presence, ...), which is what Discord's own member list shows. Discord
-    // only knows the icon once it has loaded that app's record into
-    // ApplicationStore; until then, or for apps without an icon such as a
-    // detected game or Spotify, this returns null and the row falls back to
-    // the generic activity-type icon.
-    appIconUrlFor(a) {
-        const appId = a?.application_id ?? a?.applicationId;
-        if (!appId) return null;
-        const { application } = this.getStores();
-        if (!application || typeof application.getApplication !== "function") return null;
-        try {
-            const app = application.getApplication(String(appId));
-            if (!app) return null;
-            if (typeof app.getIconURL === "function") {
-                const url = app.getIconURL(32);
-                if (url) return url;
-            }
-            if (app.icon) {
-                return `${DISCORD_CDN}/app-icons/${encodeURIComponent(String(app.id || appId))}/${encodeURIComponent(app.icon)}.png?size=32`;
-            }
-        } catch (e) {
-            /* fall back to the generic icon */
-        }
-        return null;
     }
 
     // Console activities carry the platform when the account is linked, which
@@ -1997,7 +1942,6 @@ module.exports = class ActiveMembersFilter {
                         m.avatar,
                         m.status,
                         m.activity.platform || "",
-                        m.activity.appIcon || "",
                         m.activity.label,
                         m.tag ? [m.tag.tag, m.tag.badgeUrl] : null,
                         m.nameplate ? m.nameplate.imageUrl : null,
@@ -2202,11 +2146,10 @@ module.exports = class ActiveMembersFilter {
 
                 const activity = document.createElement("div");
                 activity.className = "amf-activity";
-                // Most specific first: a console logo, then the app's own icon,
-                // then the generic icon for the activity type.
+                // A console logo when there is one, otherwise Discord's own
+                // icon for the activity type.
                 const activityIcon =
                     (member.activity.platform && this.buildPlatformIcon(member.activity.platform)) ||
-                    (member.activity.appIcon && this.buildAppIcon(member.activity.appIcon, member.activity.type)) ||
                     this.buildActivityTypeIcon(member.activity.type);
                 if (activityIcon) activity.appendChild(activityIcon);
                 const activityText = document.createElement("span");
@@ -2569,7 +2512,6 @@ module.exports = class ActiveMembersFilter {
                 push(
                     `      ${m.name}: ${m.activity.label}` +
                         `  [status=${m.status} platform=${m.activity.platform || "none"}` +
-                        ` appIcon=${m.activity.appIcon ? "yes" : "none"}` +
                         ` tag=${m.tag ? m.tag.tag : "none"} nameplate=${m.nameplate ? "yes" : "none"}]`
                 )
             );

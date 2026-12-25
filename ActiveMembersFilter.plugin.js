@@ -5,7 +5,7 @@
  * @source https://github.com/TheRealestNwah/ActiveMembersFilter
  * @website https://github.com/TheRealestNwah/ActiveMembersFilter
  * @description Adds a toggle to the channel header that replaces the member list with just the people currently playing a game, listening to Spotify, streaming or watching something.
- * @version 1.6.0
+ * @version 1.6.1
  */
 
 /*
@@ -77,16 +77,30 @@ const appsInCategory = (category) =>
 const defaultExcludedApps = () =>
     EXCLUDABLE_APPS.filter((group) => group.defaultExcluded).flatMap((group) => group.names);
 
-// Rich-presence text launchers and emulators send while no game is running.
-// Compared against the whole details/state line, never a substring.
+// Launchers and emulators that send their own rich presence, by the name
+// Discord shows for them.
+const PLAYING_ONLY_APPS = [
+    "RecompLauncher",
+    "Quiver Launcher",
+    "Cemu",
+    "Dolphin",
+    "DuckStation",
+    "PCSX2",
+    "PPSSPP",
+    "PPSSPP Gold",
+    "RetroArch",
+    "RPCS3",
+];
+
+// The `details` line those apps send while no game is running. Quiver and
+// PPSSPP send none at all when idle, in any language. Whole line, not substring.
 const IDLE_PRESENCE = new Set([
     "in the launcher", // RecompLauncher
-    "no game running",
-    "in menu",
-    "in-menu",
-    "in the menu",
-    "in the menus",
-    "idle",
+    "no game running", // PCSX2, DuckStation
+    "not in-game", // Dolphin
+    "in-menu", // RetroArch
+    "idle", // RPCS3
+    "idling", // Cemu
 ]);
 
 const DISCORD_CDN = "https://cdn.discordapp.com";
@@ -188,7 +202,7 @@ module.exports = class ActiveMembersFilter {
             excludedApps: defaultExcludedApps(),
             customExcludedApps: [],
             // Hidden while idle, shown once their rich presence names a game.
-            playingOnlyApps: ["RecompLauncher"],
+            playingOnlyApps: [...PLAYING_ONLY_APPS],
         };
     }
 
@@ -1326,13 +1340,9 @@ module.exports = class ActiveMembersFilter {
         const name = normalizeAppName(a.name);
         if (!name) return false;
         if (this.settings.playingOnlyApps.map(normalizeAppName).includes(name)) {
-            // No rich presence at all also counts as idle: that is what plain
-            // process detection of an open launcher looks like.
-            const idle = [a.details, a.state].every((line) => {
-                const text = normalizeAppName(line);
-                return !text || IDLE_PRESENCE.has(text);
-            });
-            if (idle) return true;
+            // No details also covers plain process detection of an open app.
+            const details = normalizeAppName(a.details);
+            if (!details || IDLE_PRESENCE.has(details)) return true;
         }
         return [...this.settings.excludedApps, ...this.settings.customExcludedApps]
             .map(normalizeAppName)

@@ -245,6 +245,23 @@ test("playing-only apps are hidden while idle and shown in a game", () => {
 });
 
 test("saved settings without a playing-only list get the default", () => {
-    assert.deepEqual(loadWith({ excludedApps: [] }).settings.playingOnlyApps, ["RecompLauncher"]);
+    assert.deepEqual(loadWith({ excludedApps: [] }).settings.playingOnlyApps, new ActiveMembersFilter().settings.playingOnlyApps);
     assert.deepEqual(loadWith({ excludedApps: [], playingOnlyApps: [] }).settings.playingOnlyApps, []);
+});
+
+test("each default app's idle presence is hidden", () => {
+    const plugin = new ActiveMembersFilter();
+    const idle = [
+        { name: "Quiver Launcher", state: "In the launcher" },
+        { name: "PPSSPP", details: "", state: "In menu" },
+        { name: "PCSX2", details: "No Game Running" },
+        { name: "DuckStation", details: "No Game Running" },
+        { name: "Dolphin", details: "Not in-game" },
+        { name: "RetroArch", details: "In-Menu" },
+        { name: "RPCS3", details: "Idle" },
+        { name: "Cemu", details: "Idling" },
+    ];
+    for (const a of idle) assert.equal(plugin.isHiddenKnownApp({ type: 0, ...a }), true, a.name);
+    assert.equal(plugin.isHiddenKnownApp({ type: 0, name: "Quiver Launcher", details: "Zelda 64" }), false);
+    assert.equal(plugin.isHiddenKnownApp({ type: 0, name: "RetroArch", details: "In-Game", state: "Chrono Trigger" }), false);
 });

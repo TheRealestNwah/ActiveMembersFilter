@@ -47,9 +47,11 @@ searchable **Excluded apps** checklist lets you choose individual browsers and u
 select a whole category, or add an exact activity name of your own. Changes apply immediately.
 
 **Show only while in a game** hides a launcher or emulator that is merely open, and shows it
-once its rich presence names a game. RecompLauncher is listed by default. You can add others by
-exact name, comma-separated (e.g. `RecompLauncher, PCSX2, DuckStation`). Only add apps that
-send rich presence: one that never does stays hidden even while you play.
+once its rich presence names a game. Listed by default: RecompLauncher, Quiver Launcher, Cemu,
+Dolphin, DuckStation, PCSX2, PPSSPP, RetroArch and RPCS3. Edit the comma-separated list to
+change it. A listed app with its Discord presence turned off stays hidden even while its user
+plays. Idle text that an app translates (RetroArch, PCSX2 and others in another language) is not
+recognised, so those show while idle.
 
 ## How it works
 

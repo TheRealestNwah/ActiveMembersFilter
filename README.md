@@ -46,6 +46,11 @@ count as active, whether to exclude bots and apps, and whether to show friends o
 searchable **Excluded apps** checklist lets you choose individual browsers and utilities,
 select a whole category, or add an exact activity name of your own. Changes apply immediately.
 
+**Show only while in a game** hides a launcher or emulator that is merely open, and shows it
+once its rich presence names a game. RecompLauncher is listed by default. You can add others by
+exact name, comma-separated (e.g. `RecompLauncher, PCSX2, DuckStation`). Only add apps that
+send rich presence: one that never does stays hidden even while you play.
+
 ## How it works
 
 ### Why it renders its own list

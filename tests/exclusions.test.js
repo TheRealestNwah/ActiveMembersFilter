@@ -233,3 +233,18 @@ test("observer skips the toolbar lookup for mutations that add nothing", () => {
     assert.equal(lookups, 0);
     clearTimeout(plugin._observerTimer);
 });
+
+test("playing-only apps are hidden while idle and shown in a game", () => {
+    const plugin = new ActiveMembersFilter();
+    const app = (extra) => plugin.isHiddenKnownApp({ type: 0, name: "RecompLauncher", ...extra });
+
+    assert.equal(app(), true);
+    assert.equal(app({ details: "In the launcher" }), true);
+    assert.equal(app({ details: "Kid Icarus: Uprising", state: "via RecompLauncher" }), false);
+    assert.equal(plugin.isHiddenKnownApp({ type: 0, name: "Some Game" }), false);
+});
+
+test("saved settings without a playing-only list get the default", () => {
+    assert.deepEqual(loadWith({ excludedApps: [] }).settings.playingOnlyApps, ["RecompLauncher"]);
+    assert.deepEqual(loadWith({ excludedApps: [], playingOnlyApps: [] }).settings.playingOnlyApps, []);
+});

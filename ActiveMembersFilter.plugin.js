@@ -5,7 +5,7 @@
  * @source https://github.com/TheRealestNwah/ActiveMembersFilter
  * @website https://github.com/TheRealestNwah/ActiveMembersFilter
  * @description Adds a toggle to the channel header that replaces the member list with just the people currently playing a game, listening to Spotify, streaming or watching something.
- * @version 1.5.3
+ * @version 1.6.0
  */
 
 /*
@@ -76,6 +76,18 @@ const appsInCategory = (category) =>
     EXCLUDABLE_APPS.find((group) => group.category === category)?.names || [];
 const defaultExcludedApps = () =>
     EXCLUDABLE_APPS.filter((group) => group.defaultExcluded).flatMap((group) => group.names);
+
+// Rich-presence text launchers and emulators send while no game is running.
+// Compared against the whole details/state line, never a substring.
+const IDLE_PRESENCE = new Set([
+    "in the launcher", // RecompLauncher
+    "no game running",
+    "in menu",
+    "in-menu",
+    "in the menu",
+    "in the menus",
+    "idle",
+]);
 
 const DISCORD_CDN = "https://cdn.discordapp.com";
 
@@ -175,6 +187,8 @@ module.exports = class ActiveMembersFilter {
             friendsOnly: false,
             excludedApps: defaultExcludedApps(),
             customExcludedApps: [],
+            // Hidden while idle, shown once their rich presence names a game.
+            playingOnlyApps: ["RecompLauncher"],
         };
     }
 
@@ -218,6 +232,9 @@ module.exports = class ActiveMembersFilter {
                     .filter((name) => name.trim())
             )
         );
+        if (!Array.isArray(this.settings.playingOnlyApps)) {
+            this.settings.playingOnlyApps = this.defaultSettings().playingOnlyApps;
+        }
     }
 
     saveSettings() {
@@ -443,6 +460,26 @@ module.exports = class ActiveMembersFilter {
             }
         );
         appExclusionPicker();
+
+        const playingOnly = document.createElement("label");
+        playingOnly.className = "amf-custom-apps";
+        const playingOnlyHelp = document.createElement("div");
+        playingOnlyHelp.className = "amf-app-help";
+        playingOnlyHelp.textContent =
+            "Show these launchers and emulators only while in a game (exact names, comma-separated).";
+        const playingOnlyInput = document.createElement("input");
+        playingOnlyInput.className = "amf-app-search";
+        playingOnlyInput.value = this.settings.playingOnlyApps.join(", ");
+        playingOnlyInput.addEventListener("change", () => {
+            this.settings.playingOnlyApps = playingOnlyInput.value
+                .split(",")
+                .map((name) => name.trim())
+                .filter(Boolean);
+            this.saveSettings();
+        });
+        playingOnly.append(playingOnlyHelp, playingOnlyInput);
+        wrap.appendChild(playingOnly);
+
         toggle(
             "Friends only",
             () => this.settings.friendsOnly,
@@ -1288,6 +1325,15 @@ module.exports = class ActiveMembersFilter {
         if (a.type !== 0) return false;
         const name = normalizeAppName(a.name);
         if (!name) return false;
+        if (this.settings.playingOnlyApps.map(normalizeAppName).includes(name)) {
+            // No rich presence at all also counts as idle: that is what plain
+            // process detection of an open launcher looks like.
+            const idle = [a.details, a.state].every((line) => {
+                const text = normalizeAppName(line);
+                return !text || IDLE_PRESENCE.has(text);
+            });
+            if (idle) return true;
+        }
         return [...this.settings.excludedApps, ...this.settings.customExcludedApps]
             .map(normalizeAppName)
             .includes(name);

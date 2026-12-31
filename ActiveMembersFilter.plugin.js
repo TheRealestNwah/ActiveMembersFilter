@@ -5,7 +5,7 @@
  * @source https://github.com/TheRealestNwah/ActiveMembersFilter
  * @website https://github.com/TheRealestNwah/ActiveMembersFilter
  * @description Adds a toggle to the channel header that replaces the member list with just the people currently playing a game, listening to Spotify, streaming or watching something.
- * @version 1.6.0
+ * @version 1.6.1
  */
 
 /*
@@ -1638,7 +1638,12 @@ module.exports = class ActiveMembersFilter {
             .map((r) => r.userId)
             .filter(Boolean);
 
-        const ids = Array.from(new Set([...storeIds, ...domIds]));
+        // Right after a server switch the rows on screen can still be the old
+        // server's, so only ids with a member record here are listed.
+        const canCheck = !!guildId && typeof this.stores.guildMember?.getMember === "function";
+        const ids = Array.from(new Set([...storeIds, ...domIds])).filter(
+            (id) => !canCheck || this.safeMember(guildId, id)
+        );
         const lookupRole = this.roleResolver(guildId);
         const byGroup = new Map();
         let total = 0;
